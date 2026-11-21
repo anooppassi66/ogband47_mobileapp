@@ -2,18 +2,26 @@ import 'package:flutter/widgets.dart';
 
 import 'auth_models.dart';
 
-/// Auth operations used by the login, signup and forgot-password screens.
+/// Customer account operations used by the auth and profile screens.
 ///
-/// The method set matches the website's server actions (`login`, signup,
-/// `requestPasswordReset`, `verifyPasswordResetOtp`, `completePasswordReset`).
-/// Replace [MockAuthService] with a real implementation that calls your API.
+/// [ApiAuthService] is the real implementation (`/api/auth/*`);
+/// [MockAuthService] is an offline stand-in for tests and UI work.
 abstract interface class AuthService {
+  /// The signed-in customer, or null when signed out.
+  AuthUser? get currentUser;
+
+  /// Loads a saved session and checks it is still valid (`GET /auth/me`).
+  /// Returns the customer, or null if there is no usable session.
+  Future<AuthUser?> restoreSession();
+
+  /// `POST /auth/login`. With [rememberMe] the session survives app restarts.
   Future<AuthResult> signIn({
     required String email,
     required String password,
     bool rememberMe = false,
   });
 
+  /// `POST /auth/signup`. Signs the new customer in.
   Future<AuthResult> signUp({
     required String name,
     required String email,
@@ -21,26 +29,51 @@ abstract interface class AuthService {
     ShoppingFor shoppingFor = ShoppingFor.unspecified,
   });
 
+  /// `POST /auth/logout`. Always clears the local session, even offline.
+  Future<void> signOut();
+
+  /// `POST /auth/forgot-password`: emails a 6-digit code.
   Future<AuthResult> requestPasswordReset(String email);
 
-  Future<AuthResult> verifyPasswordResetOtp(String email, String code);
+  /// `POST /auth/verify-reset-code`: checks the code before asking for a new
+  /// password. Uses up one of the code's 5 tries.
+  Future<AuthResult> verifyPasswordResetCode(String email, String code);
 
-  Future<AuthResult> completePasswordReset({
+  /// `POST /auth/reset-password`: sets the new password and signs the
+  /// customer in on this device (and out everywhere else). Also uses a try.
+  Future<AuthResult> resetPassword({
     required String email,
-    required String resetToken,
+    required String code,
     required String password,
-    required String confirmPassword,
   });
 }
 
 /// Offline stand-in that simulates network latency and always succeeds
 /// (any 6-digit code is accepted).
 class MockAuthService implements AuthService {
-  MockAuthService({this.latency = const Duration(milliseconds: 900)});
+  MockAuthService({
+    this.latency = const Duration(milliseconds: 900),
+    AuthUser? signedInAs,
+  }) : _user = signedInAs;
 
   final Duration latency;
+  AuthUser? _user;
 
   Future<void> _wait() => Future<void>.delayed(latency);
+
+  AuthUser _mockUser(String email, {String? name, String? gender}) => AuthUser(
+    id: 1,
+    name: name ?? 'Jordan Rivera',
+    email: email,
+    gender: gender,
+    createdAt: DateTime(2026, 1, 15),
+  );
+
+  @override
+  AuthUser? get currentUser => _user;
+
+  @override
+  Future<AuthUser?> restoreSession() async => _user;
 
   @override
   Future<AuthResult> signIn({
@@ -49,6 +82,7 @@ class MockAuthService implements AuthService {
     bool rememberMe = false,
   }) async {
     await _wait();
+    _user = _mockUser(email);
     return const AuthResult.success();
   }
 
@@ -60,31 +94,46 @@ class MockAuthService implements AuthService {
     ShoppingFor shoppingFor = ShoppingFor.unspecified,
   }) async {
     await _wait();
+    _user = _mockUser(
+      email,
+      name: name,
+      gender: shoppingFor == ShoppingFor.unspecified
+          ? null
+          : shoppingFor.apiValue,
+    );
     return const AuthResult.success();
+  }
+
+  @override
+  Future<void> signOut() async {
+    await _wait();
+    _user = null;
   }
 
   @override
   Future<AuthResult> requestPasswordReset(String email) async {
     await _wait();
     return const AuthResult.success(
-      notice: 'If an account exists, we\'ve sent a 6-digit code to',
+      notice:
+          "If an account exists for that email, we've sent it a 6-digit "
+          'code.',
     );
   }
 
   @override
-  Future<AuthResult> verifyPasswordResetOtp(String email, String code) async {
+  Future<AuthResult> verifyPasswordResetCode(String email, String code) async {
     await _wait();
-    return const AuthResult.success(resetToken: 'mock-reset-token');
+    return const AuthResult.success();
   }
 
   @override
-  Future<AuthResult> completePasswordReset({
+  Future<AuthResult> resetPassword({
     required String email,
-    required String resetToken,
+    required String code,
     required String password,
-    required String confirmPassword,
   }) async {
     await _wait();
+    _user = _mockUser(email);
     return const AuthResult.success();
   }
 }

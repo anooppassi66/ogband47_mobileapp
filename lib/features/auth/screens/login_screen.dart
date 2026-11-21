@@ -32,10 +32,8 @@ class _LoginScreenState extends State<LoginScreen> {
 
   bool _rememberMe = false;
   bool _submitting = false;
-  bool _attempted = false;
   Map<String, String> _errors = const {};
   String? _formError;
-  String? _notice;
 
   @override
   void dispose() {
@@ -61,7 +59,6 @@ class _LoginScreenState extends State<LoginScreen> {
       'password': ?Validators.currentPassword(password),
     };
     setState(() {
-      _attempted = true;
       _errors = errors;
       _formError = null;
     });
@@ -81,26 +78,22 @@ class _LoginScreenState extends State<LoginScreen> {
     if (result.ok) {
       TextInput.finishAutofillContext();
       showBrandSnackBar(context, 'Welcome back — you are signed in.');
+      Navigator.of(
+        context,
+      ).pushNamedAndRemoveUntil(AppRoutes.account, (_) => false);
     }
   }
 
-  Future<void> _openForgotPassword() async {
-    final reset = await Navigator.of(
+  // A successful reset signs the customer in and continues to their account
+  // from the forgot-password screen itself.
+  void _openForgotPassword() {
+    Navigator.of(
       context,
-    ).pushNamed<bool>(AppRoutes.forgotPassword, arguments: _email.text.trim());
-    if (reset == true && mounted) {
-      setState(() {
-        _attempted = false;
-        _notice =
-            'Your password has been reset. Sign in with your new password.';
-      });
-    }
+    ).pushNamed(AppRoutes.forgotPassword, arguments: _email.text.trim());
   }
 
   @override
   Widget build(BuildContext context) {
-    final notice = _attempted ? null : _notice;
-
     return AuthLayout(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -121,10 +114,6 @@ class _LoginScreenState extends State<LoginScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (notice != null) ...[
-                    NoticeBanner(notice),
-                    const SizedBox(height: 24),
-                  ],
                   ObTextField(
                     label: 'Email',
                     icon: LucideGlyph.mail,

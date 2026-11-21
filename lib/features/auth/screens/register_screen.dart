@@ -93,6 +93,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
     if (result.ok) {
       TextInput.finishAutofillContext();
       showBrandSnackBar(context, 'Account created. Welcome to OG BANDITS 47.');
+      Navigator.of(
+        context,
+      ).pushNamedAndRemoveUntil(AppRoutes.account, (_) => false);
     }
   }
 

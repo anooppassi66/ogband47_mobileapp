@@ -6,24 +6,59 @@ enum ShoppingFor {
 
   const ShoppingFor(this.apiValue, this.label);
 
-  /// Value the website submits for this option.
+  /// Value the API stores for this option (`gender`).
   final String apiValue;
   final String label;
+
+  /// The option for an API `gender` value (`null` → [unspecified]).
+  static ShoppingFor fromApi(String? value) => values.firstWhere(
+    (option) => option != unspecified && option.apiValue == value,
+    orElse: () => unspecified,
+  );
 }
 
-/// Result of an auth call. Mirrors the shape of the site's server actions:
-/// `{ ok, error, fieldErrors, notice, resetToken }`.
+/// A signed-in customer, as returned by the API (`user`).
+class AuthUser {
+  const AuthUser({
+    required this.id,
+    required this.name,
+    required this.email,
+    this.role = 'customer',
+    this.gender,
+    this.createdAt,
+  });
+
+  factory AuthUser.fromJson(Map<String, dynamic> json) => AuthUser(
+    id: (json['id'] as num).toInt(),
+    name: json['name'] as String? ?? '',
+    email: json['email'] as String? ?? '',
+    role: json['role'] as String? ?? 'customer',
+    gender: json['gender'] as String?,
+    createdAt: DateTime.tryParse(json['createdAt'] as String? ?? '')?.toLocal(),
+  );
+
+  final int id;
+  final String name;
+  final String email;
+  final String role;
+
+  /// `"male"`, `"female"` or null.
+  final String? gender;
+  final DateTime? createdAt;
+
+  ShoppingFor get shoppingFor => ShoppingFor.fromApi(gender);
+}
+
+/// Result of an auth call: `{ ok, error, fieldErrors, notice }`.
 class AuthResult {
   const AuthResult._({
     required this.ok,
     this.error,
     this.fieldErrors = const {},
     this.notice,
-    this.resetToken,
   });
 
-  const AuthResult.success({String? notice, String? resetToken})
-    : this._(ok: true, notice: notice, resetToken: resetToken);
+  const AuthResult.success({String? notice}) : this._(ok: true, notice: notice);
 
   const AuthResult.failure({
     String? error,
@@ -35,12 +70,9 @@ class AuthResult {
   /// Form-level error message.
   final String? error;
 
-  /// Per-field errors keyed by field name (`email`, `password`, …).
+  /// Per-field errors keyed by field name (`email`, `password`, `code`, …).
   final Map<String, String> fieldErrors;
 
-  /// Informational message (e.g. "We sent a code to").
+  /// Informational message (e.g. "If an account exists … we've sent a code").
   final String? notice;
-
-  /// Token returned after OTP verification, used to set the new password.
-  final String? resetToken;
 }

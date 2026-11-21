@@ -6,10 +6,14 @@
 //     --target=integration_test/app_test.dart
 //
 // Screenshots are written to build/screenshots/ (or $SHOT_DIR).
+//
+// Uses MockAuthService (any credentials / code succeed), so it needs no
+// backend and creates no accounts.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
-import 'package:og_bandits47/main.dart' as app;
+import 'package:og_bandits47/app/app.dart';
+import 'package:og_bandits47/features/auth/data/auth_service.dart';
 
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -84,12 +88,24 @@ void main() {
       )
       .at(index);
 
-  testWidgets('splash → login → register → forgot password', (tester) async {
+  /// Signs out from My Profile and waits for the sign-in screen.
+  Future<void> signOut(WidgetTester tester) async {
+    await tapNow(tester, find.text('SIGN OUT'));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('SIGNING OUT…'), findsOneWidget);
+    await waitFor(tester, find.text('WELCOME BACK'));
+    await pumpFor(tester, const Duration(milliseconds: 900));
+    dismissSnackBar(tester);
+  }
+
+  testWidgets('splash → login → profile → register → forgot password', (
+    tester,
+  ) async {
     // A tap that would miss its target (e.g. hidden behind the keyboard)
     // fails the test instead of only logging a warning.
     WidgetController.hitTestWarningShouldBeFatal = true;
     final semantics = tester.ensureSemantics();
-    app.main();
+    runApp(OgBanditsApp(authService: MockAuthService()));
     await tester.pump();
 
     // ── Splash ────────────────────────────────────────────────────────────
@@ -141,7 +157,7 @@ void main() {
       isSemantics(isChecked: true),
     );
 
-    // Valid sign in → loading label → success snackbar.
+    // Valid sign in → loading label → success snackbar → My Profile.
     await typeInto(
       tester,
       fieldFinder('you@example.com'),
@@ -152,9 +168,15 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('SIGNING IN…'), findsOneWidget);
     await waitFor(tester, find.text('Welcome back — you are signed in.'));
-    await pumpFor(tester, const Duration(milliseconds: 400));
-    await shot('04_login_success');
+    await waitFor(tester, find.text('My Profile'));
+    await pumpFor(tester, const Duration(milliseconds: 900));
+    expect(find.text('jordan@example.com'), findsOneWidget);
+    expect(find.text('Not specified'), findsOneWidget);
+    await shot('04_profile');
     dismissSnackBar(tester);
+
+    // ── Sign out ──────────────────────────────────────────────────────────
+    await signOut(tester);
 
     // ── Register ──────────────────────────────────────────────────────────
     await tapText(tester, 'Create an account');
@@ -214,13 +236,19 @@ void main() {
       tester,
       find.text('Account created. Welcome to OG BANDITS 47.'),
     );
-    await pumpFor(tester, const Duration(milliseconds: 400));
-    await shot('07_register_success');
+    await waitFor(tester, find.text('My Profile'));
+    await pumpFor(tester, const Duration(milliseconds: 900));
+    expect(find.text("Women's Fashion"), findsOneWidget);
+    await shot('07_profile_after_signup');
     dismissSnackBar(tester);
 
-    // Back to sign in.
-    await tapText(tester, 'Sign in');
-    await waitFor(tester, find.text('WELCOME BACK'));
+    // Back to sign in, with the email typed for the forgot-password step.
+    await signOut(tester);
+    await typeInto(
+      tester,
+      fieldFinder('you@example.com'),
+      'jordan@example.com',
+    );
     await pumpFor(tester);
 
     // ── Forgot password: close button ─────────────────────────────────────
@@ -315,16 +343,12 @@ void main() {
     await pumpFor(tester);
     await shot('12_forgot_done');
 
-    // Done → back to sign in with the success notice.
-    await tapText(tester, 'SIGN IN');
-    await waitFor(
-      tester,
-      find.text(
-        'Your password has been reset. Sign in with your new password.',
-      ),
-    );
-    await pumpFor(tester, const Duration(milliseconds: 600));
-    await shot('13_login_notice');
+    // Done → the reset signed the customer in → My Profile.
+    await tapText(tester, 'CONTINUE');
+    await waitFor(tester, find.text('My Profile'));
+    await pumpFor(tester, const Duration(milliseconds: 900));
+    expect(find.text('jordan@example.com'), findsOneWidget);
+    await shot('13_profile_after_reset');
     semantics.dispose();
   });
 }

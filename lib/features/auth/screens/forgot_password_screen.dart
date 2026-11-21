@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../app/routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/widgets/auth_layout.dart';
@@ -23,7 +24,12 @@ enum _Step { email, verify, password, done }
 /// https://www.ogbandits47.com/login as a full screen:
 /// email → 6-digit OTP → new password → done.
 ///
-/// Pops `true` when the password was reset and the user taps "Sign In".
+/// Resetting the password signs the customer in on this device (and out
+/// everywhere else), so "Continue" goes straight to their account.
+///
+/// Server rules: a code lasts 15 minutes and allows 5 tries (verify and reset
+/// each use one); only the newest code works; a new code can be sent once a
+/// minute, which is why "Resend code" counts down from 60 seconds.
 class ForgotPasswordScreen extends StatefulWidget {
   const ForgotPasswordScreen({super.key, this.initialEmail});
 
@@ -47,7 +53,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
   _Step _step = _Step.email;
   String _email = '';
-  String? _resetToken;
+
+  /// The code that passed `verify-reset-code`; sent again with the new
+  /// password.
+  String? _code;
   String? _notice;
   String? _error;
   Map<String, String> _fieldErrors = const {};
@@ -126,12 +135,13 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       _error = null;
     });
 
-    final result = await _auth.verifyPasswordResetOtp(_email, _otp.text);
+    final code = _otp.text;
+    final result = await _auth.verifyPasswordResetCode(_email, code);
     if (!mounted) return;
     setState(() {
       _busy = false;
-      if (result.ok && result.resetToken != null) {
-        _resetToken = result.resetToken;
+      if (result.ok) {
+        _code = code;
         _newPassword.clear();
         _confirmPassword.clear();
         _step = _Step.password;
@@ -157,11 +167,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     if (errors.isNotEmpty) return;
 
     setState(() => _busy = true);
-    final result = await _auth.completePasswordReset(
+    final result = await _auth.resetPassword(
       email: _email,
-      resetToken: _resetToken!,
+      code: _code!,
       password: password,
-      confirmPassword: confirm,
     );
     if (!mounted) return;
     setState(() {
@@ -176,6 +185,14 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     });
   }
 
+  /// After a reset the customer is signed in, so leaving goes to their
+  /// account rather than back to sign-in.
+  void _continueToAccount() {
+    Navigator.of(
+      context,
+    ).pushNamedAndRemoveUntil(AppRoutes.account, (_) => false);
+  }
+
   void _startOver() {
     setState(() {
       _error = null;
@@ -186,9 +203,19 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
   @override
   Widget build(BuildContext context) {
+    return PopScope(
+      canPop: _step != _Step.done,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _continueToAccount();
+      },
+      child: _buildLayout(),
+    );
+  }
+
+  Widget _buildLayout() {
     return AuthLayout(
       centerVertically: false,
-      topAction: _CloseButton(onTap: () => Navigator.of(context).pop(false)),
+      topAction: _CloseButton(onTap: () => Navigator.of(context).maybePop()),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -422,16 +449,13 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           ),
           const SizedBox(height: 8),
           const Text(
-            "Your password has been updated and you've been signed out of "
-            'all devices.',
+            "Your password has been updated. You're signed in on this device "
+            'and signed out everywhere else.',
             style: AppText.bodySmall,
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 32),
-          ObButton(
-            label: 'Sign In',
-            onPressed: () => Navigator.of(context).pop(true),
-          ),
+          ObButton(label: 'Continue', onPressed: _continueToAccount),
         ],
       ),
     );

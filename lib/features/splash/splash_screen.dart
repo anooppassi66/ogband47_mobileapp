@@ -7,13 +7,18 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/brand_logo.dart';
 import '../../core/widgets/fade_in_up.dart';
+import '../auth/data/auth_models.dart';
+import '../auth/data/auth_service.dart';
 
 /// Launch screen: shield mark, Playfair wordmark and the brand tagline
 /// ("Buy Luxury. Wear Luxury.") on the site's paper background.
+///
+/// While it plays, a saved session is restored: signed-in customers go
+/// straight to their account, everyone else to sign-in.
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
 
-  /// Total time on screen before moving to sign-in.
+  /// Minimum time on screen before moving on.
   static const Duration duration = Duration(milliseconds: 2600);
 
   @override
@@ -40,7 +45,8 @@ class _SplashScreenState extends State<SplashScreen>
     curve: Interval(begin, end, curve: kBrandEase),
   );
 
-  bool _precached = false;
+  bool _started = false;
+  late final Future<AuthUser?> _session;
 
   @override
   void initState() {
@@ -51,16 +57,28 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!_precached) {
-      _precached = true;
+    if (!_started) {
+      _started = true;
       precacheImage(const AssetImage(BrandLogo.asset), context);
+      _session = _restore(AuthScope.of(context));
     }
   }
 
-  void _onStatus(AnimationStatus status) {
-    if (status == AnimationStatus.completed && mounted) {
-      Navigator.of(context).pushReplacementNamed(AppRoutes.login);
+  static Future<AuthUser?> _restore(AuthService auth) async {
+    try {
+      return await auth.restoreSession();
+    } catch (_) {
+      return null; // Never strand the customer on the splash.
     }
+  }
+
+  Future<void> _onStatus(AnimationStatus status) async {
+    if (status != AnimationStatus.completed) return;
+    final user = await _session;
+    if (!mounted) return;
+    Navigator.of(
+      context,
+    ).pushReplacementNamed(user != null ? AppRoutes.account : AppRoutes.login);
   }
 
   @override
