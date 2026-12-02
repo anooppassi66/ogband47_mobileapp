@@ -34,6 +34,8 @@ void main() {
   Future<void> passSplash(WidgetTester tester) async {
     expect(find.text('OG BANDITS 47'), findsOneWidget);
     expect(find.text('BUY LUXURY. WEAR LUXURY.'), findsOneWidget);
+    expect(find.text('PRESENTED BY'), findsOneWidget);
+    expect(find.text('Harjot Pandheer'), findsOneWidget);
     await tester.pump(SplashScreen.duration);
     await tester.pumpAndSettle();
   }

@@ -35,6 +35,7 @@ class _SplashScreenState extends State<SplashScreen>
   late final Animation<double> _logo = _interval(0.0, 0.35);
   late final Animation<double> _wordmark = _interval(0.15, 0.5);
   late final Animation<double> _tagline = _interval(0.3, 0.65);
+  late final Animation<double> _credit = _interval(0.45, 0.8);
   late final Animation<double> _progress = CurvedAnimation(
     parent: _controller,
     curve: const Interval(0.2, 0.95, curve: Curves.easeInOut),
@@ -134,8 +135,33 @@ class _SplashScreenState extends State<SplashScreen>
               Positioned(
                 left: 0,
                 right: 0,
-                bottom: 48,
-                child: Center(child: _ProgressLine(progress: _progress)),
+                bottom: 40,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _ProgressLine(progress: _progress),
+                    const SizedBox(height: 28),
+                    _Reveal(
+                      animation: _credit,
+                      offset: 8,
+                      child: Column(
+                        children: [
+                          Text(
+                            'PRESENTED BY',
+                            style: AppText.tagline,
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            'Harjot Pandheer',
+                            style: AppText.brand(fontSize: 16),
+                            textAlign: TextAlign.center,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
